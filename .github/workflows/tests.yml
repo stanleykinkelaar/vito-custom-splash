@@ -1,0 +1,60 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Vito ${{ matrix.vito }}
+    runs-on: ubuntu-24.04
+
+    strategy:
+      fail-fast: false
+      matrix:
+        vito: ['4.3.0']
+
+    steps:
+      - name: Check out Vito
+        uses: actions/checkout@v4
+        with:
+          repository: vitodeploy/vito
+          ref: ${{ matrix.vito }}
+
+      - name: Check out the plugin
+        uses: actions/checkout@v4
+        with:
+          path: app/Vito/Plugins/Stanleykinkelaar/VitoCustomSplash
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          coverage: none
+
+      - name: Install Vito's dependencies
+        run: composer install --prefer-dist --no-progress --no-interaction
+
+      - name: Prepare Vito
+        run: |
+          touch storage/database-test.sqlite .env
+          php artisan key:generate
+
+      - name: Code style
+        run: vendor/bin/pint --test app/Vito/Plugins/Stanleykinkelaar/VitoCustomSplash
+
+      - name: Static analysis
+        run: |
+          P=app/Vito/Plugins/Stanleykinkelaar/VitoCustomSplash
+          vendor/bin/phpstan analyse --no-progress --memory-limit=2G "$P/Plugin.php" "$P/Actions" "$P/Commands" "$P/Jobs" "$P/Support"
+
+      - name: Tests
+        run: vendor/bin/pest app/Vito/Plugins/Stanleykinkelaar/VitoCustomSplash/tests
