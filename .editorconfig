@@ -1,0 +1,16 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+indent_style = space
+indent_size = 4
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.{yml,yaml}]
+indent_size = 2
+
+# Its output is the splash page, so a final newline would be added to every page, custom HTML included.
+[views/ssh/services/webserver/vito-splash.blade.php]
+insert_final_newline = false

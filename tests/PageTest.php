@@ -88,7 +88,8 @@ test('custom html is written as is and never compiled as blade', function () {
     $custom = "<!DOCTYPE html>\n<p>{{ \$notBlade }} @php echo 1; @endphp</p>\n";
     Settings::saveCustomHtml($custom);
 
-    expect(SplashPage::render())->toBe($custom);
+    expect(SplashPage::render())->toBe($custom)
+        ->and(view('ssh.services.webserver.vito-splash')->render())->toBe($custom);
 });
 
 test('the vito default page can be chosen', function () {

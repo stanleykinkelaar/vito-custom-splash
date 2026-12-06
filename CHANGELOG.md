@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.1 - 2026-12-06
+
+- Custom HTML is now written byte for byte: the page no longer gets an extra newline at the end.
+
 ## 1.0.0 - 2026-12-06
 
 First release.
