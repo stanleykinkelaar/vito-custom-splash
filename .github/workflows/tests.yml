@@ -4,6 +4,10 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+  # Weekly, so a change on Vito's 4.x branch that breaks the plugin shows up without a push.
+  schedule:
+    - cron: '0 6 * * 1'
 
 permissions:
   contents: read
@@ -20,17 +24,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        vito: ['4.3.0']
+        # The current release, the newest beta, and Vito's development branch.
+        vito: ['4.3.0', '4.4.0-beta-1', '4.x']
 
     steps:
       - name: Check out Vito
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: vitodeploy/vito
           ref: ${{ matrix.vito }}
 
       - name: Check out the plugin
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: app/Vito/Plugins/Stanleykinkelaar/VitoCustomSplash
 
