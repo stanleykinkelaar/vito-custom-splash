@@ -12,17 +12,19 @@ use Illuminate\Support\Facades\File;
  */
 final class Settings
 {
-    public const PAGE_CUSTOM = 'Custom page';
+    public const PAGE_FIELDS = 'fields';
 
-    public const PAGE_VITO = 'Vito default page';
+    public const PAGE_HTML = 'html';
+
+    public const PAGE_VITO = 'vito';
+
+    /** What versions before 1.1 stored for Vito's own page; anything else meant "own page". */
+    private const OLD_PAGE_VITO = 'Vito default page';
 
     /** Largest custom HTML page that is accepted, in bytes. */
     public const MAX_HTML_BYTES = 1_048_576;
 
     private const COLOR = '/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/';
-
-    /** @var array<string, string|bool>|null */
-    private static ?array $cache = null;
 
     /**
      * @return array<string, string|bool>
@@ -30,7 +32,7 @@ final class Settings
     public static function defaults(): array
     {
         return [
-            'page' => self::PAGE_CUSTOM,
+            'page' => self::PAGE_FIELDS,
             'brand' => '',
             'title' => 'Nothing here yet',
             'heading' => 'Nothing to see here yet.',
@@ -49,14 +51,14 @@ final class Settings
     }
 
     /**
-     * Validation rules for the Customize form, keyed like the settings.
+     * Validation rules for the settings form, keyed like the settings.
      *
      * @return array<string, array<int, string>>
      */
     public static function rules(): array
     {
         return [
-            'page' => ['required', 'in:'.self::PAGE_CUSTOM.','.self::PAGE_VITO],
+            'page' => ['required', 'in:'.self::PAGE_FIELDS.','.self::PAGE_HTML.','.self::PAGE_VITO],
             'brand' => ['nullable', 'string', 'max:60'],
             'title' => ['nullable', 'string', 'max:120'],
             'heading' => ['nullable', 'string', 'max:160'],
@@ -75,14 +77,13 @@ final class Settings
     }
 
     /**
+     * Always read from disk: Vito's queue workers live for hours and would otherwise deploy the page as it was when
+     * they first read it.
+     *
      * @return array<string, string|bool>
      */
     public static function all(): array
     {
-        if (self::$cache !== null) {
-            return self::$cache;
-        }
-
         $stored = [];
         if (File::exists(self::settingsPath())) {
             $decoded = json_decode((string) File::get(self::settingsPath()), true);
@@ -97,6 +98,15 @@ final class Settings
             $settings[$key] = is_bool($default) ? (bool) $stored[$key] : (string) $stored[$key];
         }
 
+        // Before 1.1 custom HTML was used whenever there was some, also without a settings file.
+        if (! in_array($stored['page'] ?? null, [self::PAGE_FIELDS, self::PAGE_HTML, self::PAGE_VITO], true)) {
+            $settings['page'] = match (true) {
+                ($stored['page'] ?? null) === self::OLD_PAGE_VITO => self::PAGE_VITO,
+                self::customHtml() !== null => self::PAGE_HTML,
+                default => self::PAGE_FIELDS,
+            };
+        }
+
         // A hand-edited file must never put anything but a color into the page's CSS.
         foreach (['accent_color', 'background_color', 'text_color'] as $key) {
             if (! preg_match(self::COLOR, (string) $settings[$key])) {
@@ -104,7 +114,7 @@ final class Settings
             }
         }
 
-        return self::$cache = $settings;
+        return $settings;
     }
 
     public static function get(string $key): string|bool
@@ -126,7 +136,6 @@ final class Settings
 
         File::ensureDirectoryExists(self::directory());
         File::put(self::settingsPath(), json_encode($settings, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)."\n");
-        self::$cache = null;
     }
 
     public static function customHtml(): ?string
@@ -140,20 +149,10 @@ final class Settings
         return trim($html) === '' ? null : $html;
     }
 
-    public static function customHtmlSize(): int
-    {
-        return File::exists(self::htmlPath()) ? (int) File::size(self::htmlPath()) : 0;
-    }
-
     public static function saveCustomHtml(string $html): void
     {
         File::ensureDirectoryExists(self::directory());
         File::put(self::htmlPath(), $html);
-    }
-
-    public static function removeCustomHtml(): void
-    {
-        File::delete(self::htmlPath());
     }
 
     public static function directory(): string
@@ -169,11 +168,5 @@ final class Settings
     public static function htmlPath(): string
     {
         return self::directory().'/custom.html';
-    }
-
-    /** Forgets the settings read in this process, so the next read comes from disk. */
-    public static function flush(): void
-    {
-        self::$cache = null;
     }
 }

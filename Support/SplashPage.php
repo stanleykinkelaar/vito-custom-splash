@@ -11,17 +11,21 @@ use App\Vito\Plugins\Stanleykinkelaar\VitoCustomSplash\Plugin;
  */
 final class SplashPage
 {
-    public static function render(): string
+    /**
+     * The saved page, or with arguments a preview of one that is not saved yet.
+     *
+     * @param  array<string, string|bool>|null  $settings
+     */
+    public static function render(?array $settings = null, ?string $html = null): string
     {
-        $settings = Settings::all();
+        $settings ??= Settings::all();
 
         if ($settings['page'] === Settings::PAGE_VITO) {
             return self::vitoPage();
         }
 
         // Custom HTML is written exactly as given: it is never compiled as a Blade template.
-        $html = Settings::customHtml();
-        if ($html !== null) {
+        if ($settings['page'] === Settings::PAGE_HTML && ($html ??= Settings::customHtml()) !== null) {
             return $html;
         }
 

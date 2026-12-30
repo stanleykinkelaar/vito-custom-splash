@@ -1,7 +1,7 @@
 <?php
 
 use App\Plugins\RegisterCommand;
-use App\Vito\Plugins\Stanleykinkelaar\VitoCustomSplash\Actions\Customize;
+use App\Plugins\RegisterNavigationItem;
 use App\Vito\Plugins\Stanleykinkelaar\VitoCustomSplash\Actions\Deploy;
 use App\Vito\Plugins\Stanleykinkelaar\VitoCustomSplash\Commands\DeploySplash;
 use App\Vito\Plugins\Stanleykinkelaar\VitoCustomSplash\Plugin;
@@ -29,8 +29,7 @@ test('booting twice registers the feature, its actions and the command once', fu
     $feature = config('server.features.'.Plugin::FEATURE);
 
     expect($feature['label'])->toBe('Splash page')
-        ->and(array_keys($feature['actions']))->toBe(['customize', 'deploy'])
-        ->and($feature['actions']['customize']['handler'])->toBe(Customize::class)
+        ->and(array_keys($feature['actions']))->toBe(['deploy'])
         ->and($feature['actions']['deploy']['handler'])->toBe(Deploy::class)
         ->and(RegisterCommand::get())->toBe([DeploySplash::class]);
 });
@@ -45,7 +44,7 @@ test('boot adds missing actions when the cached config only has the feature', fu
 
     Exceptions::assertNothingReported();
 
-    expect(array_keys(config('server.features.'.Plugin::FEATURE.'.actions')))->toBe(['customize', 'deploy']);
+    expect(array_keys(config('server.features.'.Plugin::FEATURE.'.actions')))->toBe(['deploy']);
 });
 
 test('the core splash view resolves to the plugin override', function () {
@@ -55,3 +54,30 @@ test('the core splash view resolves to the plugin override', function () {
 
     expect(realpath($path))->toBe(realpath(dirname(__DIR__).'/views/ssh/services/webserver/vito-splash.blade.php'));
 });
+
+test('boot drops the customize dialog a config cached by an older version still has', function () {
+    config(['server.features.'.Plugin::FEATURE => [
+        'label' => 'Splash page',
+        'description' => '',
+        'actions' => [
+            'customize' => ['label' => 'Customize', 'handler' => 'App\\Gone\\Customize', 'form' => []],
+            'deploy' => ['label' => 'Deploy', 'handler' => Deploy::class, 'form' => []],
+        ],
+    ]]);
+
+    (new Plugin)->boot();
+
+    Exceptions::assertNothingReported();
+    expect(array_keys(config('server.features.'.Plugin::FEATURE.'.actions')))->toBe(['deploy']);
+});
+
+test('boot adds the page to the main menu, once', function () {
+    config(['plugins.navigation_items' => []]);
+
+    (new Plugin)->boot();
+    (new Plugin)->boot();
+
+    Exceptions::assertNothingReported();
+    expect(collect(config('plugins.navigation_items'))->map(fn (array $item) => [$item['location'], $item['url']])->all())
+        ->toBe(['custom-splash' => ['main', '/splash-page']]);
+})->skip(! class_exists(RegisterNavigationItem::class), 'Menu items need Vito 4.4.0');

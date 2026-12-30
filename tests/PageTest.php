@@ -13,7 +13,6 @@ uses(TestCase::class);
 
 beforeEach(function () {
     File::deleteDirectory(Settings::directory());
-    Settings::flush();
 
     (new Plugin)->boot();
     foreach (RegisterViews::get() as $name => $path) {
@@ -23,7 +22,6 @@ beforeEach(function () {
 
 afterEach(function () {
     File::deleteDirectory(Settings::directory());
-    Settings::flush();
 });
 
 test('the default page uses the default texts and is not indexed', function () {
@@ -77,7 +75,6 @@ test('texts are escaped', function () {
 test('a color that is not a hex color never reaches the css', function () {
     File::ensureDirectoryExists(Settings::directory());
     File::put(Settings::settingsPath(), json_encode(['accent_color' => 'red; } body { display: none']));
-    Settings::flush();
 
     expect(SplashPage::render())
         ->toContain('--accent: #0F766E;')
@@ -87,6 +84,7 @@ test('a color that is not a hex color never reaches the css', function () {
 test('custom html is written as is and never compiled as blade', function () {
     $custom = "<!DOCTYPE html>\n<p>{{ \$notBlade }} @php echo 1; @endphp</p>\n";
     Settings::saveCustomHtml($custom);
+    Settings::save(['page' => Settings::PAGE_HTML]);
 
     expect(SplashPage::render())->toBe($custom)
         ->and(view('ssh.services.webserver.vito-splash')->render())->toBe($custom);
@@ -109,3 +107,31 @@ test('the button text color follows the accent color', function (string $accent,
     ['#fff', '#111111'],
     ['#000', '#FFFFFF'],
 ]);
+
+test('settings from before 1.1 keep showing the same page', function (?array $stored, bool $html, string $expected) {
+    File::ensureDirectoryExists(Settings::directory());
+    if ($stored !== null) {
+        File::put(Settings::settingsPath(), json_encode($stored));
+    }
+    if ($html) {
+        Settings::saveCustomHtml('<p>Ours</p>');
+    }
+
+    expect(Settings::get('page'))->toBe($expected);
+})->with([
+    'only custom html' => [null, true, Settings::PAGE_HTML],
+    'nothing yet' => [null, false, Settings::PAGE_FIELDS],
+    'own page with html' => [['page' => 'Custom page'], true, Settings::PAGE_HTML],
+    'own page' => [['page' => 'Custom page'], false, Settings::PAGE_FIELDS],
+    'vito page with html' => [['page' => 'Vito default page'], true, Settings::PAGE_VITO],
+]);
+
+test('a queue worker that read the settings before sees a later change', function () {
+    expect(SplashPage::render())->toContain('Nothing to see here yet.');
+
+    // Another process saves the page.
+    File::ensureDirectoryExists(Settings::directory());
+    File::put(Settings::settingsPath(), json_encode(['page' => 'fields', 'heading' => 'Changed since']));
+
+    expect(SplashPage::render())->toContain('Changed since');
+});

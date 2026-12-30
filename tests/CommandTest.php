@@ -16,7 +16,6 @@ uses(TestCase::class, RefreshDatabase::class);
 
 beforeEach(function () {
     File::deleteDirectory(Settings::directory());
-    Settings::flush();
 
     (new Plugin)->boot();
     foreach (RegisterViews::get() as $name => $path) {
