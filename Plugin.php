@@ -6,12 +6,14 @@ namespace App\Vito\Plugins\Stanleykinkelaar\VitoCustomSplash;
 
 use App\Plugins\AbstractPlugin;
 use App\Plugins\RegisterCommand;
+use App\Plugins\RegisterNavigationItem;
 use App\Plugins\RegisterServerFeature;
 use App\Plugins\RegisterServerFeatureAction;
 use App\Plugins\RegisterViews;
-use App\Vito\Plugins\Stanleykinkelaar\VitoCustomSplash\Actions\Customize;
 use App\Vito\Plugins\Stanleykinkelaar\VitoCustomSplash\Actions\Deploy;
 use App\Vito\Plugins\Stanleykinkelaar\VitoCustomSplash\Commands\DeploySplash;
+use App\Vito\Plugins\Stanleykinkelaar\VitoCustomSplash\Http\SplashSettingsPage;
+use Illuminate\Support\Facades\Route;
 use Illuminate\View\FileViewFinder;
 use Throwable;
 
@@ -56,11 +58,10 @@ class Plugin extends AbstractPlugin
 
             $actions = config('server.features.'.self::FEATURE.'.actions') ?? [];
 
-            if (! isset($actions['customize'])) {
-                RegisterServerFeatureAction::make(self::FEATURE, 'customize')
-                    ->label('Customize')
-                    ->handler(Customize::class)
-                    ->register();
+            // A config cached by a version before 1.1 still has the Customize dialog, whose class is gone.
+            if (isset($actions['customize'])) {
+                unset($actions['customize']);
+                config(['server.features.'.self::FEATURE.'.actions' => $actions]);
             }
 
             if (! isset($actions['deploy'])) {
@@ -73,8 +74,46 @@ class Plugin extends AbstractPlugin
             if (! in_array(DeploySplash::class, RegisterCommand::get(), true)) {
                 RegisterCommand::make(DeploySplash::class)->register();
             }
+
+            $this->routes();
+            $this->navigation();
         } catch (Throwable $e) {
             report($e);
         }
+    }
+
+    private function routes(): void
+    {
+        if (Route::has('custom-splash.deploy')) {
+            return;
+        }
+
+        Route::middleware(['web', 'auth', 'has-project'])->group(function (): void {
+            Route::get('/splash-page', [SplashSettingsPage::class, 'show'])->name('custom-splash.show');
+            Route::post('/splash-page', [SplashSettingsPage::class, 'save'])->name('custom-splash.save');
+            Route::post('/splash-page/preview', [SplashSettingsPage::class, 'preview'])->name('custom-splash.preview');
+            Route::post('/splash-page/deploy', [SplashSettingsPage::class, 'deploy'])->name('custom-splash.deploy');
+        });
+
+        // Names given after a route is added are only indexed on refresh, and Route::has() reads that index.
+        Route::getRoutes()->refreshNameLookups();
+    }
+
+    /**
+     * Menu items exist since Vito 4.4.0. Vito empties the list on every boot, so nothing is cached here.
+     */
+    private function navigation(): void
+    {
+        if (! class_exists(RegisterNavigationItem::class) || isset(RegisterNavigationItem::get()[self::FEATURE])) {
+            return;
+        }
+
+        // After Domains (400).
+        RegisterNavigationItem::make(self::FEATURE)
+            ->label('Splash page')
+            ->url('/splash-page')
+            ->icon('signpost')
+            ->order(420)
+            ->register();
     }
 }

@@ -11,6 +11,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Throwable;
 
 class DeploySplashJob implements ShouldQueue
 {
@@ -23,5 +24,10 @@ class DeploySplashJob implements ShouldQueue
     public function handle(): void
     {
         Deployer::deploy($this->server);
+    }
+
+    public function failed(Throwable $e): void
+    {
+        Deployer::failed($this->server);
     }
 }

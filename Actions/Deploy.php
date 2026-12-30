@@ -30,20 +30,13 @@ class Deploy extends Action
             DynamicField::make('about')
                 ->alert()
                 ->label('Write the current splash page to this server')
-                ->description('Use this after installing the plugin, or for a server that still shows an older page.'),
-            DynamicField::make('deploy_all')->checkbox()->label('Deploy to all servers')->default(false),
+                ->description('Change the page, see a preview and deploy it to all servers on ')
+                ->link('the splash page screen', url('/splash-page')),
         ]);
     }
 
     public function handle(Request $request): void
     {
-        if ($request->boolean('deploy_all')) {
-            $count = Deployer::queueAll();
-            $request->session()->flash('success', "Deploying the splash page to {$count} ".str('server')->plural($count).'.');
-
-            return;
-        }
-
         try {
             if (! Deployer::deploy($this->server)) {
                 $request->session()->flash('error', 'This server has no webserver.');
